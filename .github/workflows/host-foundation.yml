@@ -1,0 +1,31 @@
+name: Builder host foundation
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: builder-foundation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ownership:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build
+      - run: cmake --build build --config Release
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Address and undefined behavior sanitizer
+        if: runner.os == 'Linux'
+        run: |
+          for cc in g++ clang++; do
+            "$cc" -std=c++17 -O1 -g -pthread -fsanitize=address,undefined -Wall -Wextra -Wpedantic -Werror -Iinclude tests/prepared_graph_slot.cpp -o /tmp/slot
+            timeout 30 /tmp/slot
+          done
