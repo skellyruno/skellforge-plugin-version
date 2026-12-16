@@ -1,0 +1,59 @@
+name: Builder host foundation
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: builder-foundation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ownership:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build
+      - run: cmake --build build --config Release
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Address and undefined behavior sanitizer
+        if: runner.os == 'Linux'
+        run: |
+          for cc in g++ clang++; do
+            "$cc" -std=c++17 -O1 -g -pthread -fsanitize=address,undefined -Wall -Wextra -Wpedantic -Werror -Iinclude tests/prepared_graph_slot.cpp -o /tmp/slot
+            timeout 30 /tmp/slot
+          done
+
+  prepared-runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellforge
+          ref: eec906f230e5668a4b7f8ce60efa819ec370ce53
+          path: references/forge
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: skellyruno/skellnative
+          ref: ff374eb5ac8ae543db7e4172c906f2af309f5c6c
+          path: references/native
+          persist-credentials: false
+      - name: Build original pinned Unified runtime and independent host bridge
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSKELLFORGE_SOURCE=references/forge -DSKELL_NATIVE_BUFFER_HEADER=references/native/native/vst3/ForgeInteractive/AudioBufferContract.h
+      - run: cmake --build build --config Release --parallel 2
+      - run: ctest --test-dir build -C Release --output-on-failure
