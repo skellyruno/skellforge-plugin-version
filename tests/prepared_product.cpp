@@ -28,7 +28,7 @@ template<class T> void run(const Bytes& a,const Bytes& b,const Bytes& foreign,co
     for(unsigned i=0;i<2;++i){auto h=prepare(*profiles[i],1);T* out[]={refsL[i].data(),refsR[i].data()};CHECK(h->process(in,out,frames,nullptr,0));}
     CHECK(std::any_of(refsL[0].begin(),refsL[0].end(),[](T v){return v!=T(0);})&&refsL[0]!=refsL[1]);
     PreparedProductSlot s(prepare(a,1));CHECK(s.contract().latency==512);
-    auto corrupt=a;corrupt.back()^=1;bool rejected=false;try{auto bad=prepare(corrupt,2);(void)bad;}catch(const std::invalid_argument&){rejected=true;}CHECK(rejected);
+    auto corrupt=a;CHECK(!corrupt.empty());corrupt.at(corrupt.size()-1)^=1;bool rejected=false;try{auto bad=prepare(corrupt,2);(void)bad;}catch(const std::invalid_argument&){rejected=true;}CHECK(rejected);
     for(const auto* data:{&foreign,&forged}){auto bad=prepare(*data,2);CHECK(!s.publish(bad)&&bad);}
     auto wrongRate=PreparedProduct::prepare(a.data(),a.size(),96000,frames,2);CHECK(!s.publish(wrongRate)&&wrongRate);
     auto stale=prepare(a,1);CHECK(!s.publish(stale)&&stale);
